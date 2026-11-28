@@ -1,0 +1,99 @@
+import React, { useState } from 'react'
+import AuthServices from '../../Services/AuthService';
+import { toast } from 'sonner';
+import { Link, useNavigate } from 'react-router-dom';
+import { getErrorMessage } from '../../Utils/ErrorMessage';
+
+const Register = () => {
+
+    const [name, setName] = useState("");
+    const [email, setEmail] = useState("");
+    const [password, setPassword] = useState("");
+    
+    const navigate = useNavigate();
+
+    const handleSubmit = async(e) => {
+       try {
+        e.preventDefault();
+        const data = {name , email, password};
+        const response = await AuthServices.registerUser(data)
+        toast.success(response.data.message)
+        navigate("/login")
+      } catch (error) {
+        toast.error(getErrorMessage(error))
+      }
+    };
+
+
+    return (
+        <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
+            <div className="w-full max-w-xs bg-white border border-gray-300 rounded-md shadow-md p-6">
+                <div className="flex justify-center mb-5">
+                    <div className="w-20 h-20 bg-[#181818] rounded-full flex items-center justify-center">
+                        <svg
+                            xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-10 h-10 text-white" aria-hidden="true"
+                        >
+                            <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+                            <circle cx="12" cy="7" r="4" />
+                        </svg>
+                    </div>
+                </div>
+
+                <form onSubmit={handleSubmit} className="space-y-3">
+                    <div>
+                        <input
+                            type="text"
+                            placeholder="Name"
+                            value={name}
+                            onChange={(e) => setName(e.target.value)}
+                            className="w-full px-3 py-2 text-sm border border-gray-300 rounded focus:outline-none focus:border-gray-500 text-gray-700"
+                            required
+                        />
+                    </div>
+
+                     <div>
+                        <input
+                            type="text"
+                            placeholder="Email"
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                            className="w-full px-3 py-2 text-sm border border-gray-300 rounded focus:outline-none focus:border-gray-500 text-gray-700"
+                            required
+                        />
+                    </div>
+
+
+                    <div>
+                        <input
+                            type="password"
+                            placeholder="Password"
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            className="w-full px-3 py-2 text-sm border border-gray-300 rounded focus:outline-none focus:border-gray-500 text-gray-700"
+                            required
+                        />
+                    </div>
+
+                    <div className="text-center pt-1 text-xs text-gray-700">
+                       Already Registered! Please{' '}
+                        <Link to="/login" className="text-blue-600 underline hover:text-blue-800">
+                            Login
+                        </Link>
+                    </div>
+
+                    <button
+                        type="submit"
+                        className="w-full bg-[#181818] text-white text-sm font-medium py-2 rounded hover:bg-black transition duration-200 tracking-wide cursor-pointer"
+                    >
+                        REGISTER
+                    </button>
+                </form>
+
+            </div>
+        </div>
+    )
+}
+
+export default Register
+
+
