@@ -18,7 +18,7 @@ import java.util.Optional;
 @Slf4j
 @RestController
 @RequestMapping("/user")
-@CrossOrigin(origins = "${VITE_REACT_URL}")
+@CrossOrigin(origins = "${VITE_REACT_URL:http://localhost:5173}")
 public class UserController {
 
     private final UserService userService;

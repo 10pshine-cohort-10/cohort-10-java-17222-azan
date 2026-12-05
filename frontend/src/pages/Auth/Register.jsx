@@ -9,18 +9,25 @@ const Register = () => {
     const [name, setName] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
+    const [isSubmitting, setIsSubmitting] = useState(false);
     
     const navigate = useNavigate();
 
     const handleSubmit = async(e) => {
+       e.preventDefault();
+       if (isSubmitting) {
+        return;
+       }
+       setIsSubmitting(true);
        try {
-        e.preventDefault();
         const data = {name , email, password};
         const response = await AuthServices.registerUser(data)
         toast.success(response.data.message)
         navigate("/login")
       } catch (error) {
         toast.error(getErrorMessage(error))
+      } finally {
+        setIsSubmitting(false);
       }
     };
 
@@ -83,9 +90,10 @@ const Register = () => {
 
                     <button
                         type="submit"
-                        className="w-full bg-[#181818] text-white text-sm font-medium py-2 rounded hover:bg-black transition duration-200 tracking-wide cursor-pointer"
+                        disabled={isSubmitting}
+                        className="w-full bg-[#181818] text-white text-sm font-medium py-2 rounded hover:bg-black transition duration-200 tracking-wide cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                     >
-                        REGISTER
+                        {isSubmitting ? 'REGISTERING...' : 'REGISTER'}
                     </button>
                 </form>
 

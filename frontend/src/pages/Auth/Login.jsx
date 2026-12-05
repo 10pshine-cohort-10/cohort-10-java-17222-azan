@@ -9,12 +9,17 @@ const Login = () => {
 
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
+    const [isSubmitting, setIsSubmitting] = useState(false);
 
     const navigate = useNavigate();
 
     const handleSubmit = async (e) => {
+        e.preventDefault();
+        if (isSubmitting) {
+            return;
+        }
+        setIsSubmitting(true);
         try {
-            e.preventDefault();
             const data = { email, password };
             const response = await AuthServices.loginUser(data)
             const token = response.data?.token;
@@ -28,6 +33,8 @@ const Login = () => {
             navigate('/home')
         } catch (error) {
            toast.error(getErrorMessage(error))
+        } finally {
+            setIsSubmitting(false);
         }
     };
 
@@ -77,9 +84,10 @@ const Login = () => {
 
                     <button
                         type="submit"
-                        className="w-full bg-[#181818] text-white text-sm font-medium py-2 rounded hover:bg-black transition duration-200 tracking-wide cursor-pointer"
+                        disabled={isSubmitting}
+                        className="w-full bg-[#181818] text-white text-sm font-medium py-2 rounded hover:bg-black transition duration-200 tracking-wide cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                     >
-                        LOGIN
+                        {isSubmitting ? 'LOGGING IN...' : 'LOGIN'}
                     </button>
                 </form>
 

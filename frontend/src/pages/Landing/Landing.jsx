@@ -20,17 +20,19 @@ const Landing = () => {
                         </p>
 
                         <div className="flex gap-3">
-                            <button className="bg-[#FF4500] text-white px-5 py-2 rounded">
-                                <Link to="/register">
-                                    Register
-                                </Link>
-                            </button>
+                            <Link
+                                to="/register"
+                                className="bg-[#FF4500] text-white px-5 py-2 rounded inline-block"
+                            >
+                                Register
+                            </Link>
 
-                            <button className="bg-blue-600 text-white px-5 py-2 rounded">
-                                <Link to="/login">
-                                    Login
-                                </Link>
-                            </button>
+                            <Link
+                                to="/login"
+                                className="bg-blue-600 text-white px-5 py-2 rounded inline-block"
+                            >
+                                Login
+                            </Link>
                         </div>
                     </div>
 

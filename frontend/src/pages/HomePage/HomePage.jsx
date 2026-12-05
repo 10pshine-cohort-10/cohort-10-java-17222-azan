@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import Navbar from '../../layout/Navbar';
@@ -8,18 +8,29 @@ const HomePage = () => {
 
   const navigate = useNavigate();
 
-  const [userName, setUserName] = useState("")
-  useEffect(() => {
-    const currentUser = getUserName() || 'Guest'
-    setUserName(currentUser)
-  }, [])
+  const [userName] = useState(() => {
+    try {
+      return getUserName() || 'Guest';
+    } catch {
+      return 'Guest';
+    }
+  });
 
   //logout function 
   const handleLogout = () => {
-    clearAuthSession()
-    navigate('/login')
-    toast.success("Logout Successfully")
-  }
+    let cleared = false;
+    try {
+      cleared = clearAuthSession();
+    } catch {
+      cleared = false;
+    }
+    navigate('/login');
+    if (cleared) {
+      toast.success("Logout Successfully");
+    } else {
+      toast.error("Signed out, but local session data could not be cleared.");
+    }
+  };
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col">

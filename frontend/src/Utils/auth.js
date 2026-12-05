@@ -2,25 +2,43 @@ const TOKEN_KEY = 'token';
 const USER_NAME_KEY = 'userName';
 
 export function getToken() {
-  return localStorage.getItem(TOKEN_KEY);
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
 }
 
 export function getUserName() {
-  return localStorage.getItem(USER_NAME_KEY);
+  try {
+    return localStorage.getItem(USER_NAME_KEY);
+  } catch {
+    return null;
+  }
 }
 
 export function setAuthSession({ token, userName }) {
-  if (token) {
-    localStorage.setItem(TOKEN_KEY, token);
-  }
-  if (userName) {
-    localStorage.setItem(USER_NAME_KEY, userName);
+  try {
+    if (token) {
+      localStorage.setItem(TOKEN_KEY, token);
+    }
+    if (userName) {
+      localStorage.setItem(USER_NAME_KEY, userName);
+    }
+    return true;
+  } catch {
+    return false;
   }
 }
 
 export function clearAuthSession() {
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(USER_NAME_KEY);
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_NAME_KEY);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
