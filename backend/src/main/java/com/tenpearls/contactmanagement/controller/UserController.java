@@ -2,10 +2,12 @@ package com.tenpearls.contactmanagement.controller;
 
 import com.tenpearls.contactmanagement.model.User;
 import com.tenpearls.contactmanagement.services.UserService;
+import com.tenpearls.contactmanagement.utils.JwtUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.nio.charset.StandardCharsets;
@@ -16,13 +18,16 @@ import java.util.Optional;
 @Slf4j
 @RestController
 @RequestMapping("/user")
+@CrossOrigin(origins = "${VITE_REACT_URL:http://localhost:5173}")
 public class UserController {
 
     private final UserService userService;
+    private final JwtUtil jwtUtil;
 
     // Constructor injection
-    public UserController(UserService userService) {
+    public UserController(UserService userService, JwtUtil jwtUtil) {
         this.userService = userService;
+        this.jwtUtil = jwtUtil;
     }
 
     // Register a new user
@@ -125,10 +130,12 @@ public class UserController {
                 return new ResponseEntity<>(response, HttpStatus.UNAUTHORIZED);
             }
 
-            // Return user details without password
+            // Return JWT and user details without password
+            String token = jwtUtil.generateToken(loggedInUser.getEmail());
             User responseUser = safeUserResponse(loggedInUser);
             response.put("status", "success");
             response.put("message", "Login successful");
+            response.put("token", token);
             response.put("user", responseUser);
             return new ResponseEntity<>(response, HttpStatus.OK);
 
@@ -141,7 +148,9 @@ public class UserController {
 
 
     @PutMapping("/update-pwd")
-    public ResponseEntity<Map<String, Object>> updateUser(@RequestBody User user) {
+    public ResponseEntity<Map<String, Object>> updateUser(
+            @RequestBody User user,
+            Authentication authentication) {
         Map<String, Object> response = new HashMap<>();
 
         try {
@@ -157,8 +166,11 @@ public class UserController {
                 return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
             }
 
-            // Find user by email
-            String email = user.getEmail() != null ? user.getEmail().trim() : null;
+            // Prefer the authenticated principal's email from the JWT over a caller-supplied email
+            String authenticatedEmail = authentication != null ? authentication.getName() : null;
+            String email = authenticatedEmail != null
+                    ? authenticatedEmail.trim()
+                    : (user.getEmail() != null ? user.getEmail().trim() : null);
             Optional<User> userInDb = userService.getByEmail(email);
 
             if (userInDb.isEmpty()) {
