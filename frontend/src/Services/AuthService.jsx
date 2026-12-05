@@ -1,11 +1,17 @@
-import axios from "axios"
+import api from "./api";
 
 const registerUser = (data) => {
-    return axios.post(`${import.meta.env.VITE_API_URL}/user/register`, data)
-}
+    return api.post("/user/register", data);
+};
+
 const loginUser = (data) => {
-    return axios.post(`${import.meta.env.VITE_API_URL}/user/login`, data)
-}
-const AuthServices = { loginUser, registerUser }
+    return api.post("/user/login", data);
+};
+
+const updatePassword = (data) => {
+    return api.put("/user/update-pwd", data);
+};
+
+const AuthServices = { loginUser, registerUser, updatePassword };
 
 export default AuthServices;

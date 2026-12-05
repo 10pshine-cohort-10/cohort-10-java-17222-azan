@@ -3,6 +3,7 @@ import AuthServices from '../../Services/AuthService';
 import { toast } from 'sonner';
 import { Link, useNavigate } from "react-router-dom"
 import { getErrorMessage } from '../../Utils/ErrorMessage';
+import { setAuthSession } from '../../Utils/auth';
 
 const Login = () => {
 
@@ -16,10 +17,13 @@ const Login = () => {
             e.preventDefault();
             const data = { email, password };
             const response = await AuthServices.loginUser(data)
+            const token = response.data?.token;
             const userName = response.data?.user?.name || response.data?.name;
-            if (userName) {
-                localStorage.setItem('userName', userName);
+            if (!token) {
+                toast.error('Authentication token missing from server response');
+                return;
             }
+            setAuthSession({ token, userName });
             toast.success(`Welcome back, ${userName || 'User'}!`);
             navigate('/home')
         } catch (error) {

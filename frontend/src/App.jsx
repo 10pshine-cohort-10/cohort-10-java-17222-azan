@@ -5,6 +5,7 @@ import Login from "./pages/Auth/Login"
 import Register from "./pages/Auth/Register"
 import About from "./pages/About/About"
 import HomePage from "./pages/HomePage/HomePage"
+import ProtectedRoute from "./components/ProtectedRoute"
 import { Toaster } from 'sonner';
 
 function App() {
@@ -15,7 +16,14 @@ function App() {
         <Route path="/" element={<Landing />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
-        <Route path="/home" element={<HomePage />} />
+        <Route
+          path="/home"
+          element={
+            <ProtectedRoute>
+              <HomePage />
+            </ProtectedRoute>
+          }
+        />
         <Route path="/about" element={<About />} />
       </Routes>
       <Toaster position="top-center" />

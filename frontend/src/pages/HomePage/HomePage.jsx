@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import Navbar from '../../layout/Navbar';
+import { clearAuthSession, getUserName } from '../../Utils/auth';
 
 const HomePage = () => {
 
@@ -9,14 +10,13 @@ const HomePage = () => {
 
   const [userName, setUserName] = useState("")
   useEffect(() => {
-    const currentUser = localStorage.getItem('userName') || 'Guest'
-    console.log('user => ' + currentUser);
+    const currentUser = getUserName() || 'Guest'
     setUserName(currentUser)
   }, [])
 
   //logout function 
   const handleLogout = () => {
-    localStorage.removeItem("userName")
+    clearAuthSession()
     navigate('/login')
     toast.success("Logout Successfully")
   }
