@@ -18,15 +18,20 @@ export function getUserName() {
 }
 
 export function setAuthSession({ token, userName }) {
+  if (!token) {
+    return false;
+  }
+
   try {
-    if (token) {
-      localStorage.setItem(TOKEN_KEY, token);
-    }
+    localStorage.setItem(TOKEN_KEY, token);
     if (userName) {
       localStorage.setItem(USER_NAME_KEY, userName);
+    } else {
+      localStorage.removeItem(USER_NAME_KEY);
     }
     return true;
   } catch {
+    clearAuthSession();
     return false;
   }
 }
