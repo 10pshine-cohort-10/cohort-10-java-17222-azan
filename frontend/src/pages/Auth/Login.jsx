@@ -28,7 +28,10 @@ const Login = () => {
                 toast.error('Authentication token missing from server response');
                 return;
             }
-            setAuthSession({ token, userName });
+            if (!setAuthSession({ token, userName })) {
+                toast.error('Unable to save login session in browser storage');
+                return;
+            }
             toast.success(`Welcome back, ${userName || 'User'}!`);
             navigate('/home')
         } catch (error) {
