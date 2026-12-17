@@ -19,12 +19,12 @@ const Navbar = ({ handleLogout }) => {
       return;
     }
 
-    clearUser();
     let cleared = false;
     try {
+      clearUser();
       cleared = clearAuthSession();
     } catch {
-      cleared = false;
+      cleared = clearAuthSession();
     }
     navigate('/login');
     if (cleared) {
