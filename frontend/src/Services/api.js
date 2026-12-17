@@ -23,8 +23,11 @@ api.interceptors.response.use(
   (error) => {
     const requestUrl = error.config?.url || '';
     const isPublicAuthRequest = PUBLIC_AUTH_PATHS.some((path) => requestUrl.includes(path));
+    const isWrongCurrentPassword =
+      requestUrl.includes('/user/update-pwd') &&
+      error.response?.data?.message === 'Password update denied';
 
-    if (error.response?.status === 401 && !isPublicAuthRequest) {
+    if (error.response?.status === 401 && !isPublicAuthRequest && !isWrongCurrentPassword) {
       clearAuthSession();
       if (window.location.pathname !== '/login') {
         window.location.replace('/login');

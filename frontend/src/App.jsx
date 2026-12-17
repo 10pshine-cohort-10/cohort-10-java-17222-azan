@@ -5,6 +5,7 @@ import Login from "./pages/Auth/Login"
 import Register from "./pages/Auth/Register"
 import About from "./pages/About/About"
 import HomePage from "./pages/HomePage/HomePage"
+import Profile from "./pages/Profile/Profile"
 import ProtectedRoute from "./components/ProtectedRoute"
 import { Toaster } from 'sonner';
 
@@ -21,6 +22,14 @@ function App() {
           element={
             <ProtectedRoute>
               <HomePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/profile"
+          element={
+            <ProtectedRoute>
+              <Profile />
             </ProtectedRoute>
           }
         />

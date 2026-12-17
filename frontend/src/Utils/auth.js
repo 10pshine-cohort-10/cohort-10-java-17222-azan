@@ -1,5 +1,6 @@
 const TOKEN_KEY = 'token';
 const USER_NAME_KEY = 'userName';
+const AUTH_PROFILE_KEY = 'auth-profile';
 
 export function getToken() {
   try {
@@ -40,6 +41,7 @@ export function clearAuthSession() {
   try {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_NAME_KEY);
+    localStorage.removeItem(AUTH_PROFILE_KEY);
     return true;
   } catch {
     return false;

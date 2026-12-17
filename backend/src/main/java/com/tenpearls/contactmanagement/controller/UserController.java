@@ -146,6 +146,26 @@ public class UserController {
         }
     }
 
+    @GetMapping("/me")
+    public ResponseEntity<Map<String, Object>> getCurrentUser(Authentication authentication) {
+        Map<String, Object> response = new HashMap<>();
+        if (authentication == null || authentication.getName() == null) {
+            response.put("status", "error");
+            response.put("message", "Unauthorized");
+            return new ResponseEntity<>(response, HttpStatus.UNAUTHORIZED);
+        }
+
+        Optional<User> userInDb = userService.getByEmail(authentication.getName().trim());
+        if (userInDb.isEmpty()) {
+            response.put("status", "error");
+            response.put("message", "User not found");
+            return new ResponseEntity<>(response, HttpStatus.NOT_FOUND);
+        }
+
+        response.put("status", "success");
+        response.put("user", safeUserResponse(userInDb.get()));
+        return new ResponseEntity<>(response, HttpStatus.OK);
+    }
 
     @PutMapping("/update-pwd")
     public ResponseEntity<Map<String, Object>> updateUser(
