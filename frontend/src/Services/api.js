@@ -28,9 +28,20 @@ api.interceptors.response.use(
       error.response?.data?.message === 'Password update denied';
 
     if (error.response?.status === 401 && !isPublicAuthRequest && !isWrongCurrentPassword) {
-      clearAuthSession();
-      if (window.location.pathname !== '/login') {
-        window.location.replace('/login');
+      const authHeader =
+        error.config?.headers?.Authorization || error.config?.headers?.authorization;
+      const requestToken =
+        typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+          ? authHeader.slice(7)
+          : null;
+      const currentToken = getToken();
+      const matchesCurrentSession = !requestToken || (currentToken && requestToken === currentToken);
+
+      if (matchesCurrentSession) {
+        clearAuthSession();
+        if (window.location.pathname !== '/login') {
+          window.location.replace('/login');
+        }
       }
     }
 

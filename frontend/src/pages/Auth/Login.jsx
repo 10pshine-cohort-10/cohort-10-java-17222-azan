@@ -34,7 +34,11 @@ const Login = () => {
                 toast.error('Unable to save login session in browser storage');
                 return;
             }
-            setUser(response.data?.user || null);
+            try {
+                setUser(response.data?.user || null, token);
+            } catch {
+                // Profile cache failure must not block a valid login
+            }
             toast.success(`Welcome back, ${userName || 'User'}!`);
             navigate('/home')
         } catch (error) {

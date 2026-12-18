@@ -1,26 +1,61 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import Navbar from '../../layout/Navbar';
 import UpdatePasswordModal from '../../components/UpdatePasswordModal';
 import useAuthStore from '../../store/useAuthStore';
+import { getToken } from '../../Utils/auth';
 import { getErrorMessage } from '../../Utils/ErrorMessage';
 
 const Profile = () => {
+  const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
+  const userToken = useAuthStore((state) => state.userToken);
   const isLoadingProfile = useAuthStore((state) => state.isLoadingProfile);
   const fetchProfile = useAuthStore((state) => state.fetchProfile);
+  const clearUser = useAuthStore((state) => state.clearUser);
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
+  const [activeToken, setActiveToken] = useState(() => getToken());
+
+  const hasMatchingUser = Boolean(user && activeToken && userToken === activeToken);
+  const displayedUser = hasMatchingUser ? user : null;
 
   useEffect(() => {
-    if (!user) {
+    const syncSession = () => {
+      const nextToken = getToken();
+      setActiveToken(nextToken);
+      if (!nextToken) {
+        clearUser();
+        navigate('/login', { replace: true });
+      }
+    };
+
+    const handleStorage = (event) => {
+      if (event.key === null || event.key === 'token') {
+        syncSession();
+      }
+    };
+
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, [clearUser, navigate]);
+
+  useEffect(() => {
+    if (!activeToken) {
+      return;
+    }
+    if (!user || userToken !== activeToken) {
+      if (user && userToken !== activeToken) {
+        clearUser();
+      }
       fetchProfile().catch((error) => {
         toast.error(getErrorMessage(error));
       });
     }
-  }, [user, fetchProfile]);
+  }, [activeToken, user, userToken, clearUser, fetchProfile]);
 
-  const formattedDate = user?.createdAt
-    ? new Date(user.createdAt).toLocaleDateString(undefined, {
+  const formattedDate = displayedUser?.createdAt
+    ? new Date(displayedUser.createdAt).toLocaleDateString(undefined, {
         year: 'numeric',
         month: 'long',
         day: 'numeric',
@@ -52,21 +87,21 @@ const Profile = () => {
             </button>
           </div>
 
-          {isLoadingProfile && !user ? (
+          {isLoadingProfile && !displayedUser ? (
             <p className="text-slate-500 text-sm">Loading profile...</p>
           ) : (
             <div className="space-y-4">
               <div className="flex justify-between items-center py-3 border-b border-slate-100">
                 <span className="text-sm font-medium text-slate-500">Full Name</span>
                 <span className="text-sm font-semibold text-slate-900">
-                  {user?.name || 'N/A'}
+                  {displayedUser?.name || 'N/A'}
                 </span>
               </div>
 
               <div className="flex justify-between items-center py-3 border-b border-slate-100">
                 <span className="text-sm font-medium text-slate-500">Email Address</span>
                 <span className="text-sm font-semibold text-slate-900">
-                  {user?.email || 'N/A'}
+                  {displayedUser?.email || 'N/A'}
                 </span>
               </div>
 

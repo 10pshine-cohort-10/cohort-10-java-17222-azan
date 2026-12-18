@@ -8,8 +8,8 @@ const loginUser = (data) => {
     return api.post("/user/login", data);
 };
 
-const updatePassword = (data) => {
-    return api.put("/user/update-pwd", data);
+const updatePassword = (data, config) => {
+    return api.put("/user/update-pwd", data, config);
 };
 
 const getProfile = () => {
