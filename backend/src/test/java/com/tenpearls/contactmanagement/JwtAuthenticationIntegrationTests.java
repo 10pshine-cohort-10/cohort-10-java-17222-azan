@@ -89,6 +89,13 @@ class JwtAuthenticationIntegrationTests {
         assertNotNull(token);
         assertFalse(token.isBlank());
 
+        mockMvc.perform(get("/user/me")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("success"))
+                .andExpect(jsonPath("$.user.name").value("Azan"))
+                .andExpect(jsonPath("$.user.email").value("azan@example.com"));
+
         String updatePwdPayload = """
                 {"currentPassword":"password123","password":"newPassword456"}
                 """;

@@ -4,12 +4,14 @@ import { toast } from 'sonner';
 import { Link, useNavigate } from "react-router-dom"
 import { getErrorMessage } from '../../Utils/ErrorMessage';
 import { setAuthSession } from '../../Utils/auth';
+import useAuthStore from '../../store/useAuthStore';
 
 const Login = () => {
 
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const setUser = useAuthStore((state) => state.setUser);
 
     const navigate = useNavigate();
 
@@ -31,6 +33,11 @@ const Login = () => {
             if (!setAuthSession({ token, userName })) {
                 toast.error('Unable to save login session in browser storage');
                 return;
+            }
+            try {
+                setUser(response.data?.user || null, token);
+            } catch {
+                // Profile cache failure must not block a valid login
             }
             toast.success(`Welcome back, ${userName || 'User'}!`);
             navigate('/home')

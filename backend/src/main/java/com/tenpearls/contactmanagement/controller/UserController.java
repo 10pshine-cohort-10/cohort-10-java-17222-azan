@@ -146,6 +146,33 @@ public class UserController {
         }
     }
 
+    @GetMapping("/me")
+    public ResponseEntity<Map<String, Object>> getCurrentUser(Authentication authentication) {
+        Map<String, Object> response = new HashMap<>();
+        try {
+            if (authentication == null || authentication.getName() == null) {
+                response.put("status", "error");
+                response.put("message", "Unauthorized");
+                return new ResponseEntity<>(response, HttpStatus.UNAUTHORIZED);
+            }
+
+            Optional<User> userInDb = userService.getByEmail(authentication.getName().trim());
+            if (userInDb.isEmpty()) {
+                response.put("status", "error");
+                response.put("message", "User not found");
+                return new ResponseEntity<>(response, HttpStatus.NOT_FOUND);
+            }
+
+            response.put("status", "success");
+            response.put("user", safeUserResponse(userInDb.get()));
+            return new ResponseEntity<>(response, HttpStatus.OK);
+        } catch (Exception e) {
+            log.error("Failed to fetch current user", e);
+            response.put("status", "error");
+            response.put("message", "Failed to fetch user profile");
+            return new ResponseEntity<>(response, HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
 
     @PutMapping("/update-pwd")
     public ResponseEntity<Map<String, Object>> updateUser(
