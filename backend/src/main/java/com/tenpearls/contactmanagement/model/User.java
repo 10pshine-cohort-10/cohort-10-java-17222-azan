@@ -38,6 +38,11 @@ public class User {
     private String currentPassword;
 
     @JsonIgnore
+    @Column(nullable = false, columnDefinition = "int default 0")
+    @Builder.Default
+    private Integer tokenVersion = 0;
+
+    @JsonIgnore
     @OneToMany(mappedBy = "user")
     @Builder.Default
     private List<Contact> contacts = new ArrayList<>();

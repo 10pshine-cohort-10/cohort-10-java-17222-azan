@@ -5,14 +5,16 @@ import com.tenpearls.contactmanagement.model.User;
 import com.tenpearls.contactmanagement.services.ContactService;
 import com.tenpearls.contactmanagement.services.UserService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -22,12 +24,19 @@ import java.util.Optional;
 @CrossOrigin(origins = "${VITE_REACT_URL:http://localhost:5173}")
 public class ContactsController {
 
+    private static final int MAX_PAGE_SIZE = 100;
+
     private final ContactService contactService;
     private final UserService userService;
+    private final long maxContactsPerUser;
 
-    public ContactsController(ContactService contactService, UserService userService) {
+    public ContactsController(
+            ContactService contactService,
+            UserService userService,
+            @Value("${contacts.max-per-user:1000}") long maxContactsPerUser) {
         this.contactService = contactService;
         this.userService = userService;
+        this.maxContactsPerUser = maxContactsPerUser;
     }
 
     @PostMapping("/create")
@@ -58,6 +67,9 @@ public class ContactsController {
             if (contact.getEmail() != null) {
                 contact.setEmail(contact.getEmail().trim());
             }
+            if (contact.getAddress() != null) {
+                contact.setAddress(contact.getAddress().trim());
+            }
 
             if (contact.getName().length() > 100) {
                 response.put("status", "error");
@@ -77,6 +89,12 @@ public class ContactsController {
                 return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
             }
 
+            if (contact.getAddress() != null && contact.getAddress().length() > 255) {
+                response.put("status", "error");
+                response.put("message", "Address must not exceed 255 characters");
+                return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
+            }
+
             Optional<User> owner = userService.getByEmail(authentication.getName().trim());
             if (owner.isEmpty()) {
                 response.put("status", "error");
@@ -84,6 +102,12 @@ public class ContactsController {
                 return new ResponseEntity<>(response, HttpStatus.NOT_FOUND);
             }
             contact.setUser(owner.get());
+
+            if (contactService.countByUserId(owner.get().getId()) >= maxContactsPerUser) {
+                response.put("status", "error");
+                response.put("message", "Contact limit reached");
+                return new ResponseEntity<>(response, HttpStatus.TOO_MANY_REQUESTS);
+            }
 
             // Check if phone number already exists for this user
             if (contactService.findByUserIdAndPhone(owner.get().getId(), contact.getPhone()).isPresent()) {
@@ -253,7 +277,10 @@ public class ContactsController {
     }
 
     @GetMapping("/getAll")
-    public ResponseEntity<Map<String, Object>> getAllContactsApi(Authentication authentication) {
+    public ResponseEntity<Map<String, Object>> getAllContactsApi(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size,
+            Authentication authentication) {
         Map<String, Object> response = new HashMap<>();
 
         try {
@@ -263,6 +290,12 @@ public class ContactsController {
                 return new ResponseEntity<>(response, HttpStatus.UNAUTHORIZED);
             }
 
+            if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
+                response.put("status", "error");
+                response.put("message", "Invalid pagination parameters");
+                return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
+            }
+
             Optional<User> owner = userService.getByEmail(authentication.getName().trim());
             if (owner.isEmpty()) {
                 response.put("status", "error");
@@ -270,9 +303,14 @@ public class ContactsController {
                 return new ResponseEntity<>(response, HttpStatus.NOT_FOUND);
             }
 
-            List<Contact> contacts = contactService.getAllContactsByUserId(owner.get().getId());
+            Page<Contact> contactPage = contactService.getAllContactsByUserId(
+                    owner.get().getId(), PageRequest.of(page, size));
             response.put("status", "success");
-            response.put("contacts", contacts);
+            response.put("contacts", contactPage.getContent());
+            response.put("page", contactPage.getNumber());
+            response.put("size", contactPage.getSize());
+            response.put("totalElements", contactPage.getTotalElements());
+            response.put("totalPages", contactPage.getTotalPages());
             return new ResponseEntity<>(response, HttpStatus.OK);
 
         } catch (Exception e) {

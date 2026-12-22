@@ -16,6 +16,8 @@ import java.util.function.Function;
 @Component
 public class JwtUtil {
 
+    private static final String TOKEN_VERSION_CLAIM = "tv";
+
     private final SecretKey signingKey;
     private final long jwtExpirationMs;
 
@@ -28,6 +30,10 @@ public class JwtUtil {
 
     public String generateToken(String email) {
         return generateToken(Map.of(), email);
+    }
+
+    public String generateToken(String email, int tokenVersion) {
+        return generateToken(Map.of(TOKEN_VERSION_CLAIM, tokenVersion), email);
     }
 
     public String generateToken(Map<String, Object> extraClaims, String email) {
@@ -65,11 +71,26 @@ public class JwtUtil {
         return expiration == null || expiration.before(new Date());
     }
 
+    public Integer extractTokenVersion(String token) {
+        Object claim = extractClaim(token, claims -> claims.get(TOKEN_VERSION_CLAIM));
+        if (claim instanceof Number number) {
+            return number.intValue();
+        }
+        return null;
+    }
+
     public boolean validateToken(String token, UserDetails userDetails) {
         String email = extractEmail(token);
         return email != null
                 && email.equals(userDetails.getUsername())
                 && !isTokenExpired(token);
+    }
+
+    public boolean validateToken(String token, UserDetails userDetails, int expectedTokenVersion) {
+        Integer tokenVersion = extractTokenVersion(token);
+        return validateToken(token, userDetails)
+                && tokenVersion != null
+                && tokenVersion == expectedTokenVersion;
     }
 
     private Claims extractAllClaims(String token) {

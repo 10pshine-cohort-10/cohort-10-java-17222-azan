@@ -2,10 +2,11 @@ package com.tenpearls.contactmanagement.services;
 
 import com.tenpearls.contactmanagement.model.Contact;
 import com.tenpearls.contactmanagement.repository.ContactsRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
 import java.util.Optional;
 
 @Service
@@ -37,8 +38,12 @@ public class ContactService {
         contactsRepository.delete(contact);
     }
 
-    public List<Contact> getAllContactsByUserId(Long userId) {
-        return contactsRepository.findAllByUserId(userId);
+    public Page<Contact> getAllContactsByUserId(Long userId, Pageable pageable) {
+        return contactsRepository.findAllByUserId(userId, pageable);
+    }
+
+    public long countByUserId(Long userId) {
+        return contactsRepository.countByUserId(userId);
     }
 
     @Transactional

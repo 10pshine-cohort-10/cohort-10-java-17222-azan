@@ -20,6 +20,7 @@ public class UserService {
 
     public User createUser(User user) {
         user.setPassword(passwordEncoder.encode(user.getPassword()));
+        user.setTokenVersion(0);
         return userRepository.save(user);
     }
 
@@ -34,6 +35,8 @@ public class UserService {
 
     public User updatePassword(User existingUser, String replacementPassword) {
         existingUser.setPassword(passwordEncoder.encode(replacementPassword));
+        int currentVersion = existingUser.getTokenVersion() != null ? existingUser.getTokenVersion() : 0;
+        existingUser.setTokenVersion(currentVersion + 1);
         return userRepository.save(existingUser);
     }
 }
