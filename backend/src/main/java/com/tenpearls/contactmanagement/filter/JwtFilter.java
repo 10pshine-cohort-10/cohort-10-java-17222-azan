@@ -1,5 +1,6 @@
 package com.tenpearls.contactmanagement.filter;
 
+import com.tenpearls.contactmanagement.services.CustomUserDetailsService;
 import com.tenpearls.contactmanagement.utils.JwtUtil;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
@@ -55,7 +56,9 @@ public class JwtFilter extends OncePerRequestFilter {
             String email = jwtUtil.extractEmail(token);
             if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                 UserDetails userDetails = userDetailsService.loadUserByUsername(email);
-                if (jwtUtil.validateToken(token, userDetails)) {
+                boolean tokenValid = userDetails instanceof CustomUserDetailsService.CustomUserDetails customUserDetails
+                        && jwtUtil.validateToken(token, userDetails, customUserDetails.getTokenVersion());
+                if (tokenValid) {
                     UsernamePasswordAuthenticationToken authToken =
                             new UsernamePasswordAuthenticationToken(
                                     userDetails,

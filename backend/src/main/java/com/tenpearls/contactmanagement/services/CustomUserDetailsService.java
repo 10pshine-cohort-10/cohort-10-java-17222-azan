@@ -2,10 +2,13 @@ package com.tenpearls.contactmanagement.services;
 
 import com.tenpearls.contactmanagement.model.User;
 import com.tenpearls.contactmanagement.repository.UserRepository;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
+
+import java.util.List;
 
 @Service
 public class CustomUserDetailsService implements UserDetailsService {
@@ -21,10 +24,20 @@ public class CustomUserDetailsService implements UserDetailsService {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found"));
 
-        return org.springframework.security.core.userdetails.User
-                .withUsername(user.getEmail())
-                .password(user.getPassword())
-                .authorities("ROLE_USER")
-                .build();
+        int tokenVersion = user.getTokenVersion() != null ? user.getTokenVersion() : 0;
+        return new CustomUserDetails(user.getEmail(), user.getPassword(), tokenVersion);
+    }
+
+    public static class CustomUserDetails extends org.springframework.security.core.userdetails.User {
+        private final int tokenVersion;
+
+        public CustomUserDetails(String username, String password, int tokenVersion) {
+            super(username, password, List.of(new SimpleGrantedAuthority("ROLE_USER")));
+            this.tokenVersion = tokenVersion;
+        }
+
+        public int getTokenVersion() {
+            return tokenVersion;
+        }
     }
 }
