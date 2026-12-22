@@ -1,9 +1,12 @@
 package com.tenpearls.contactmanagement.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "users")
@@ -33,4 +36,9 @@ public class User {
 
     @Transient
     private String currentPassword;
+
+    @JsonIgnore
+    @OneToMany(mappedBy = "user")
+    @Builder.Default
+    private List<Contact> contacts = new ArrayList<>();
 }
