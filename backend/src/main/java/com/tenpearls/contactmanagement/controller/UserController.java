@@ -131,7 +131,8 @@ public class UserController {
             }
 
             // Return JWT and user details without password
-            String token = jwtUtil.generateToken(loggedInUser.getEmail());
+            int tokenVersion = loggedInUser.getTokenVersion() != null ? loggedInUser.getTokenVersion() : 0;
+            String token = jwtUtil.generateToken(loggedInUser.getEmail(), tokenVersion);
             User responseUser = safeUserResponse(loggedInUser);
             response.put("status", "success");
             response.put("message", "Login successful");

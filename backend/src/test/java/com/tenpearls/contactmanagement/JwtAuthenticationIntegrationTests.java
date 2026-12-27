@@ -1,6 +1,7 @@
 package com.tenpearls.contactmanagement;
 
 import com.jayway.jsonpath.JsonPath;
+import com.tenpearls.contactmanagement.repository.ContactsRepository;
 import com.tenpearls.contactmanagement.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +29,9 @@ class JwtAuthenticationIntegrationTests {
     private WebApplicationContext context;
 
     @Autowired
+    private ContactsRepository contactsRepository;
+
+    @Autowired
     private UserRepository userRepository;
 
     private MockMvc mockMvc;
@@ -37,6 +41,7 @@ class JwtAuthenticationIntegrationTests {
         mockMvc = MockMvcBuilders.webAppContextSetup(context)
                 .apply(springSecurity())
                 .build();
+        contactsRepository.deleteAll();
         userRepository.deleteAll();
     }
 
@@ -106,14 +111,97 @@ class JwtAuthenticationIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("success"));
 
-        // Verify login works with the updated password
+        // Old token must be revoked after password change
+        mockMvc.perform(get("/user/me")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/contact/getAll")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+
+        // Verify login works with the updated password and new token works
         String updatedLoginPayload = """
                 {"email":"azan@example.com","password":"newPassword456"}
                 """;
-        mockMvc.perform(post("/user/login")
+        MvcResult newLoginResult = mockMvc.perform(post("/user/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(updatedLoginPayload))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.token").isString());
+                .andExpect(jsonPath("$.token").isString())
+                .andReturn();
+
+        String newToken = JsonPath.read(newLoginResult.getResponse().getContentAsString(), "$.token");
+        mockMvc.perform(get("/user/me")
+                        .header("Authorization", "Bearer " + newToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("success"));
+    }
+
+    @Test
+    void createContactValidatesAndTrimsAddressAndGetAllPaginates() throws Exception {
+        String registerPayload = """
+                {"name":"Azan","email":"contacts@example.com","password":"password123"}
+                """;
+        mockMvc.perform(post("/user/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registerPayload))
+                .andExpect(status().isCreated());
+
+        MvcResult loginResult = mockMvc.perform(post("/user/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"contacts@example.com","password":"password123"}
+                                """))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        String token = JsonPath.read(loginResult.getResponse().getContentAsString(), "$.token");
+
+        // Rejects address > 255 characters
+        String tooLongAddress = "a".repeat(256);
+        mockMvc.perform(post("/api/contact/create")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Too Long","phone":"111111","address":"%s"}
+                                """.formatted(tooLongAddress)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Address must not exceed 255 characters"));
+
+        // Preserves null address
+        mockMvc.perform(post("/api/contact/create")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"No Address","phone":"222222"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.contact.address").doesNotExist());
+
+        // Trims address and allows exactly 255 characters
+        String exactAddress = "b".repeat(255);
+        mockMvc.perform(post("/api/contact/create")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Exact Address","phone":"333333","address":"  %s  "}
+                                """.formatted(exactAddress)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.contact.address").value(exactAddress));
+
+        // Pagination bounds and metadata
+        mockMvc.perform(get("/api/contact/getAll?page=0&size=1")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.contacts.length()").value(1))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(1))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.totalPages").value(2));
+
+        mockMvc.perform(get("/api/contact/getAll?page=0&size=101")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isBadRequest());
     }
 }
