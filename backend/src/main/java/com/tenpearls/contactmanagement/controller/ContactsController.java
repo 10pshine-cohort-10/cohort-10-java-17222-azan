@@ -195,7 +195,7 @@ public class ContactsController {
             }
 
             candidate.setTitle(hasTitle ? textOrNull(payload, "title") : existing.getTitle());
-            candidate.setAddress(hasAddress ? textOrNull(payload, "address") : existing.getAddress());
+            candidate.setAddress(hasAddress ? textOrNull(payload, "address") : null);
 
             if (hasEmails) {
                 String emailsParseError = parseEmailsNode(payload.get("emails"), candidate);
@@ -215,8 +215,8 @@ public class ContactsController {
                     }
                 }
                 String existingEmail = trimToNull(existing.getEmail());
-                String incomingEmail = hasEmail ? textOrNull(payload, "email") : existingEmail;
-                if (hasEmail && !java.util.Objects.equals(incomingEmail, existingEmail)) {
+                String incomingEmail = hasEmail ? textOrNull(payload, "email") : null;
+                if (!java.util.Objects.equals(incomingEmail, existingEmail)) {
                     if (incomingEmail == null) {
                         if (mergedEmails.size() <= 1) {
                             mergedEmails.clear();

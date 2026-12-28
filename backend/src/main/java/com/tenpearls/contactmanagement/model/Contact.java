@@ -45,11 +45,13 @@ public class Contact {
 
         @ElementCollection(fetch = FetchType.EAGER)
         @CollectionTable(name = "contact_emails", joinColumns = @JoinColumn(name = "contact_id"))
+        @OrderColumn(name = "email_order")
         @Builder.Default
         private List<ContactEmail> emails = new ArrayList<>();
 
         @ElementCollection(fetch = FetchType.EAGER)
         @CollectionTable(name = "contact_phones", joinColumns = @JoinColumn(name = "contact_id"))
+        @OrderColumn(name = "phone_order")
         @Builder.Default
         private List<ContactPhone> phones = new ArrayList<>();
 

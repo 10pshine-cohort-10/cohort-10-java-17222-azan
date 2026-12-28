@@ -13,10 +13,16 @@ import java.util.List;
 @Service
 public class CustomUserDetailsService implements UserDetailsService {
 
+    public static final String SUBJECT_PREFIX = "uid:";
+
     private final UserRepository userRepository;
 
     public CustomUserDetailsService(UserRepository userRepository) {
         this.userRepository = userRepository;
+    }
+
+    public static String formatSubject(Long userId) {
+        return SUBJECT_PREFIX + userId;
     }
 
     @Override
@@ -30,11 +36,19 @@ public class CustomUserDetailsService implements UserDetailsService {
     }
 
     private Long parseUserId(String subject) {
-        if (subject == null || subject.trim().isEmpty()) {
+        if (subject == null) {
+            throw new UsernameNotFoundException("User not found");
+        }
+        String trimmed = subject.trim();
+        if (!trimmed.startsWith(SUBJECT_PREFIX)) {
+            throw new UsernameNotFoundException("User not found");
+        }
+        String idPart = trimmed.substring(SUBJECT_PREFIX.length());
+        if (idPart.isEmpty()) {
             throw new UsernameNotFoundException("User not found");
         }
         try {
-            return Long.valueOf(subject.trim());
+            return Long.valueOf(idPart);
         } catch (NumberFormatException ex) {
             throw new UsernameNotFoundException("User not found");
         }
@@ -45,7 +59,7 @@ public class CustomUserDetailsService implements UserDetailsService {
         private final int tokenVersion;
 
         public CustomUserDetails(Long userId, String password, int tokenVersion) {
-            super(String.valueOf(userId), password, List.of(new SimpleGrantedAuthority("ROLE_USER")));
+            super(formatSubject(userId), password, List.of(new SimpleGrantedAuthority("ROLE_USER")));
             this.userId = userId;
             this.tokenVersion = tokenVersion;
         }

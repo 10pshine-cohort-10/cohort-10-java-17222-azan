@@ -129,19 +129,20 @@ public class UserController {
         try {
             String userEmail = user.getEmail() != null ? user.getEmail().trim() : "";
             String userPhone = user.getPhone() != null ? user.getPhone().trim() : "";
-            String identifier = !userEmail.isEmpty() ? userEmail : userPhone;
             String userPassword = user.getPassword();
 
             // Validate identifier (email or phone) and password
-            if (identifier.isEmpty() ||
+            if ((userEmail.isEmpty() && userPhone.isEmpty()) ||
                     userPassword == null || userPassword.trim().isEmpty()) {
                 response.put("status", "error");
                 response.put("message", "Invalid email/phone or password");
                 return new ResponseEntity<>(response, HttpStatus.UNAUTHORIZED);
             }
 
-            // Find user by email or phone
-            Optional<User> userInDb = userService.getByIdentifier(identifier);
+            // Look up strictly by the field the caller supplied
+            Optional<User> userInDb = !userEmail.isEmpty()
+                    ? userService.getByEmail(userEmail)
+                    : userService.getByPhone(userPhone);
             if (userInDb.isEmpty()) {
                 response.put("status", "error");
                 response.put("message", "Invalid email/phone or password");
@@ -158,7 +159,7 @@ public class UserController {
 
             // Return JWT and user details without password
             int tokenVersion = loggedInUser.getTokenVersion() != null ? loggedInUser.getTokenVersion() : 0;
-            String subject = String.valueOf(loggedInUser.getId());
+            String subject = CustomUserDetailsService.formatSubject(loggedInUser.getId());
             String token = jwtUtil.generateToken(subject, tokenVersion);
             User responseUser = safeUserResponse(loggedInUser);
             response.put("status", "success");

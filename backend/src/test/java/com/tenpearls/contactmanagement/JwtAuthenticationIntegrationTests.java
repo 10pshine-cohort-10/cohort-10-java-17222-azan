@@ -34,6 +34,9 @@ class JwtAuthenticationIntegrationTests {
     @Autowired
     private UserRepository userRepository;
 
+    @Autowired
+    private com.tenpearls.contactmanagement.utils.JwtUtil jwtUtil;
+
     private MockMvc mockMvc;
 
     @BeforeEach
@@ -275,6 +278,22 @@ class JwtAuthenticationIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.user.name").value("Phone Owner"))
                 .andExpect(jsonPath("$.user.phone").value("+923001112233"));
+
+        // Phone Owner must still be able to sign in explicitly via phone field
+        mockMvc.perform(post("/user/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"phone":"+923001112233","password":"password123"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.name").value("Phone Owner"));
+
+        // Legacy bare numeric subject token must be rejected even if it matches a real user ID
+        Long phoneOwnerId = userRepository.findByPhone("+923001112233").orElseThrow().getId();
+        String legacyNumericToken = jwtUtil.generateToken(String.valueOf(phoneOwnerId), 0);
+        mockMvc.perform(get("/user/me")
+                        .header("Authorization", "Bearer " + legacyNumericToken))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -391,5 +410,20 @@ class JwtAuthenticationIntegrationTests {
                                 }
                                 """.formatted(initialVersion)))
                 .andExpect(status().isConflict());
+
+        // Legacy PUT omitting optional scalar address clears address while preserving title & secondary phone
+        mockMvc.perform(put("/api/contact/update/" + contactId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name":"Jane Doe",
+                                  "phone":"03001111111"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.contact.address").doesNotExist())
+                .andExpect(jsonPath("$.contact.title").value("Engineer"))
+                .andExpect(jsonPath("$.contact.phones.length()").value(2));
     }
 }
