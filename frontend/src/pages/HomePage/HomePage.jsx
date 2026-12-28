@@ -218,8 +218,17 @@ const HomePage = () => {
                       className="border-b border-slate-100 last:border-b-0 hover:bg-slate-50 cursor-pointer"
                     >
                       <td className="py-2.5 pr-4 font-medium text-slate-900">
-                        {[contact.firstName, contact.lastName].filter(Boolean).join(' ').trim() ||
-                          contact.name}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setProfileContact(contact);
+                          }}
+                          className="text-left font-medium text-slate-900 hover:text-indigo-600 hover:underline focus:outline-none focus:underline cursor-pointer"
+                        >
+                          {[contact.firstName, contact.lastName].filter(Boolean).join(' ').trim() ||
+                            contact.name}
+                        </button>
                       </td>
                       <td className="py-2.5 pr-4 text-slate-600">
                         {contact.emails?.[0]?.email || contact.email || '-'}

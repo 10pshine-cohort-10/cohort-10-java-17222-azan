@@ -1,34 +1,35 @@
+import { useId } from "react";
 import ContactForm from "./ContactForm";
+import ModalDialog from "./ModalDialog";
 
 function ContactModal({
     isOpen,
     onClose,
     initialData,
     onSubmit,
+    saving = false,
 }) {
-    if (!isOpen) return null;
+    const titleId = useId();
 
     return (
-        <div
-            className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4"
-            onClick={onClose}
+        <ModalDialog
+            isOpen={isOpen}
+            onClose={onClose}
+            labelledBy={titleId}
+            preventClose={saving}
         >
-            <div
-                className="w-full max-w-lg max-h-[calc(100vh-2rem)] overflow-y-auto rounded-xl bg-white p-6 shadow-xl"
-                onClick={(e) => e.stopPropagation()}
-            >
-                <h2 className="mb-5 text-xl font-bold">
-                    {initialData ? "Edit Contact" : "Add New Contact"}
-                </h2>
+            <h2 id={titleId} className="mb-5 text-xl font-bold">
+                {initialData ? "Edit Contact" : "Add New Contact"}
+            </h2>
 
-                <ContactForm
-                    key={initialData?.id ?? "new"}
-                    initialData={initialData}
-                    onSubmit={onSubmit}
-                    onCancel={onClose}
-                />
-            </div>
-        </div>
+            <ContactForm
+                key={initialData?.id ?? "new"}
+                initialData={initialData}
+                onSubmit={onSubmit}
+                onCancel={onClose}
+                saving={saving}
+            />
+        </ModalDialog>
     );
 }
 

@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import Navbar from "../../layout/Navbar";
 import ContactTable from "../../components/contacts/ContactTable";
@@ -23,7 +23,9 @@ function Contacts() {
 
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [selectedContact, setSelectedContact] = useState(null);
+    const [saving, setSaving] = useState(false);
     const [profileContact, setProfileContact] = useState(null);
+    const modalSessionRef = useRef(0);
 
     const [contactToDelete, setContactToDelete] = useState(null);
     const [deleting, setDeleting] = useState(false);
@@ -73,27 +75,45 @@ function Contacts() {
 
     // Open Add Contact modal
     const handleAdd = () => {
+        if (saving) return;
+        modalSessionRef.current += 1;
         setSelectedContact(null);
         setIsModalOpen(true);
     };
 
     // Open Edit Contact modal
     const handleEdit = (contact) => {
+        if (saving) return;
+        modalSessionRef.current += 1;
         setSelectedContact(contact);
         setIsModalOpen(true);
     };
 
+    const handleCloseModal = () => {
+        if (saving) return;
+        modalSessionRef.current += 1;
+        setIsModalOpen(false);
+        setSelectedContact(null);
+    };
+
     // Create or Update contact
     const handleSave = async (formData) => {
+        const sessionId = modalSessionRef.current;
+        const targetContact = selectedContact;
+
         try {
-            if (selectedContact) {
-                await updateContact(selectedContact.id, formData);
+            setSaving(true);
+            if (targetContact) {
+                await updateContact(targetContact.id, formData);
             } else {
                 await createContact(formData);
             }
 
-            setIsModalOpen(false);
-            setSelectedContact(null);
+            if (modalSessionRef.current === sessionId) {
+                modalSessionRef.current += 1;
+                setIsModalOpen(false);
+                setSelectedContact(null);
+            }
 
             await fetchContacts();
         } catch (err) {
@@ -101,6 +121,8 @@ function Contacts() {
             setError(
                 err.response?.data?.message || "Unable to save contact."
             );
+        } finally {
+            setSaving(false);
         }
     };
 
@@ -206,9 +228,10 @@ function Contacts() {
 
             <ContactModal
                 isOpen={isModalOpen}
-                onClose={() => setIsModalOpen(false)}
+                onClose={handleCloseModal}
                 initialData={selectedContact}
                 onSubmit={handleSave}
+                saving={saving}
             />
 
             <DeleteConfirmDialog

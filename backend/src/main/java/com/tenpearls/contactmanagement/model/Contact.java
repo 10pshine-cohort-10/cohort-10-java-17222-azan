@@ -56,6 +56,11 @@ public class Contact {
         @Column(length = 255)
         private String address;
 
+        @Version
+        @Column(nullable = false, columnDefinition = "bigint default 0")
+        @Builder.Default
+        private Long version = 0L;
+
         @CreationTimestamp
         @Column(updatable = false)
         private LocalDateTime createdAt;

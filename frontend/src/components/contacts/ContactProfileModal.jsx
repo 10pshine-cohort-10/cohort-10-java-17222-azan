@@ -1,4 +1,8 @@
+import { useId } from "react";
+import ModalDialog from "./ModalDialog";
+
 function ContactProfileModal({ isOpen, contact, onClose, onEdit }) {
+    const titleId = useId();
     if (!isOpen || !contact) return null;
 
     const fullName =
@@ -6,12 +10,17 @@ function ContactProfileModal({ isOpen, contact, onClose, onEdit }) {
         contact.name ||
         "Contact";
 
-    const firstName = contact.firstName || (contact.name ? contact.name.split(" ")[0] : "-");
-    const lastName =
-        contact.lastName ||
-        (contact.name && contact.name.includes(" ")
-            ? contact.name.split(" ").slice(1).join(" ")
-            : "-");
+    const hasStructuredName = contact.firstName != null || contact.lastName != null;
+    const firstName = hasStructuredName
+        ? contact.firstName || "-"
+        : contact.name
+          ? contact.name.split(" ")[0]
+          : "-";
+    const lastName = hasStructuredName
+        ? contact.lastName || "-"
+        : contact.name && contact.name.includes(" ")
+          ? contact.name.split(" ").slice(1).join(" ")
+          : "-";
 
     const emails =
         contact.emails && contact.emails.length > 0
@@ -28,17 +37,10 @@ function ContactProfileModal({ isOpen, contact, onClose, onEdit }) {
               : [];
 
     return (
-        <div
-            className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4"
-            onClick={onClose}
-        >
-            <div
-                className="w-full max-w-lg max-h-[calc(100vh-2rem)] overflow-y-auto rounded-xl bg-white p-6 shadow-xl"
-                onClick={(e) => e.stopPropagation()}
-            >
+        <ModalDialog isOpen={isOpen} onClose={onClose} labelledBy={titleId}>
                 <div className="flex items-start justify-between border-b border-slate-100 pb-4 mb-4">
                     <div>
-                        <h2 className="text-xl font-bold text-slate-900">{fullName}</h2>
+                        <h2 id={titleId} className="text-xl font-bold text-slate-900">{fullName}</h2>
                         {contact.title && (
                             <p className="text-sm text-indigo-600 font-medium mt-0.5">
                                 {contact.title}
@@ -142,8 +144,7 @@ function ContactProfileModal({ isOpen, contact, onClose, onEdit }) {
                         Close
                     </button>
                 </div>
-            </div>
-        </div>
+        </ModalDialog>
     );
 }
 

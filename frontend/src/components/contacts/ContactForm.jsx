@@ -29,23 +29,27 @@ const getInitialPhones = (initialData) => {
     return [{ label: "Personal", phone: "" }];
 };
 
+const hasStructuredName = (data) =>
+    data?.firstName != null || data?.lastName != null;
+
 const getInitialFirstName = (initialData) => {
-    if (initialData?.firstName) return initialData.firstName;
+    if (hasStructuredName(initialData)) return initialData.firstName || "";
     if (initialData?.name) return initialData.name.split(" ")[0] || "";
     return "";
 };
 
 const getInitialLastName = (initialData) => {
-    if (initialData?.lastName) return initialData.lastName;
+    if (hasStructuredName(initialData)) return initialData.lastName || "";
     if (initialData?.name && initialData.name.includes(" ")) {
         return initialData.name.split(" ").slice(1).join(" ");
     }
     return "";
 };
 
-function ContactForm({ initialData, onSubmit, onCancel }) {
+function ContactForm({ initialData, onSubmit, onCancel, saving = false }) {
     const [firstName, setFirstName] = useState(() => getInitialFirstName(initialData));
     const [lastName, setLastName] = useState(() => getInitialLastName(initialData));
+    const [nameError, setNameError] = useState("");
     const [title, setTitle] = useState(() => initialData?.title || "");
     const [emails, setEmails] = useState(() => getInitialEmails(initialData));
     const [phones, setPhones] = useState(() => getInitialPhones(initialData));
@@ -91,8 +95,13 @@ function ContactForm({ initialData, onSubmit, onCancel }) {
             .filter((item) => item.phone !== "");
 
         const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
+        if (fullName.length > 100) {
+            setNameError("Combined first and last name must not exceed 100 characters.");
+            return;
+        }
+        setNameError("");
 
-        onSubmit({
+        const payload = {
             name: fullName,
             firstName: firstName.trim(),
             lastName: lastName.trim(),
@@ -102,29 +111,51 @@ function ContactForm({ initialData, onSubmit, onCancel }) {
             emails: cleanEmails,
             phones: cleanPhones,
             address: address.trim(),
-        });
+        };
+        if (initialData?.version != null) {
+            payload.version = initialData.version;
+        }
+
+        onSubmit(payload);
     };
 
     return (
         <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <input
-                    name="firstName"
-                    value={firstName}
-                    onChange={(e) => setFirstName(e.target.value)}
-                    placeholder="First Name"
-                    maxLength={50}
-                    required
-                    className="w-full rounded border border-slate-300 p-2.5 text-sm"
-                />
-                <input
-                    name="lastName"
-                    value={lastName}
-                    onChange={(e) => setLastName(e.target.value)}
-                    placeholder="Last Name"
-                    maxLength={50}
-                    className="w-full rounded border border-slate-300 p-2.5 text-sm"
-                />
+            <div className="space-y-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input
+                        name="firstName"
+                        value={firstName}
+                        onChange={(e) => {
+                            setFirstName(e.target.value);
+                            if (nameError) setNameError("");
+                        }}
+                        placeholder="First Name"
+                        maxLength={50}
+                        required
+                        aria-invalid={Boolean(nameError)}
+                        aria-describedby={nameError ? "contact-name-error" : undefined}
+                        className="w-full rounded border border-slate-300 p-2.5 text-sm"
+                    />
+                    <input
+                        name="lastName"
+                        value={lastName}
+                        onChange={(e) => {
+                            setLastName(e.target.value);
+                            if (nameError) setNameError("");
+                        }}
+                        placeholder="Last Name"
+                        maxLength={50}
+                        aria-invalid={Boolean(nameError)}
+                        aria-describedby={nameError ? "contact-name-error" : undefined}
+                        className="w-full rounded border border-slate-300 p-2.5 text-sm"
+                    />
+                </div>
+                {nameError && (
+                    <p id="contact-name-error" role="alert" className="text-xs text-red-600">
+                        {nameError}
+                    </p>
+                )}
             </div>
 
             <input
@@ -151,6 +182,7 @@ function ContactForm({ initialData, onSubmit, onCancel }) {
                 {emails.map((item, index) => (
                     <div key={index} className="flex gap-2">
                         <select
+                            aria-label={emails.length > 1 ? `Email label ${index + 1}` : "Email label"}
                             value={item.label}
                             onChange={(e) => handleEmailChange(index, "label", e.target.value)}
                             className="rounded border border-slate-300 px-2 py-2 text-sm bg-white"
@@ -198,6 +230,7 @@ function ContactForm({ initialData, onSubmit, onCancel }) {
                 {phones.map((item, index) => (
                     <div key={index} className="flex gap-2">
                         <select
+                            aria-label={phones.length > 1 ? `Phone label ${index + 1}` : "Phone label"}
                             value={item.label}
                             onChange={(e) => handlePhoneChange(index, "label", e.target.value)}
                             className="rounded border border-slate-300 px-2 py-2 text-sm bg-white"
@@ -244,15 +277,17 @@ function ContactForm({ initialData, onSubmit, onCancel }) {
             <div className="flex gap-3 pt-1">
                 <button
                     type="submit"
-                    className="rounded bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 cursor-pointer"
+                    disabled={saving}
+                    className="rounded bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
                 >
-                    Save Contact
+                    {saving ? "Saving..." : "Save Contact"}
                 </button>
 
                 <button
                     type="button"
                     onClick={onCancel}
-                    className="rounded border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    disabled={saving}
+                    className="rounded border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
                 >
                     Cancel
                 </button>

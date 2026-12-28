@@ -1,6 +1,7 @@
 package com.tenpearls.contactmanagement.controller;
 
 import com.tenpearls.contactmanagement.model.User;
+import com.tenpearls.contactmanagement.services.CustomUserDetailsService;
 import com.tenpearls.contactmanagement.services.UserService;
 import com.tenpearls.contactmanagement.utils.JwtUtil;
 import lombok.extern.slf4j.Slf4j;
@@ -102,7 +103,7 @@ public class UserController {
             return new ResponseEntity<>(response, HttpStatus.CREATED);
 
         } catch (DataIntegrityViolationException e) {
-            log.warn("Registration data integrity violation: {}", e.getMostSpecificCause().getMessage());
+            log.warn("Registration data integrity violation ({})", e.getMostSpecificCause().getClass().getSimpleName());
             String causeMsg = e.getMostSpecificCause().getMessage();
             if (causeMsg != null && causeMsg.toLowerCase().contains("duplicate")) {
                 response.put("status", "error");
@@ -157,7 +158,7 @@ public class UserController {
 
             // Return JWT and user details without password
             int tokenVersion = loggedInUser.getTokenVersion() != null ? loggedInUser.getTokenVersion() : 0;
-            String subject = loggedInUser.getEmail() != null ? loggedInUser.getEmail() : loggedInUser.getPhone();
+            String subject = String.valueOf(loggedInUser.getId());
             String token = jwtUtil.generateToken(subject, tokenVersion);
             User responseUser = safeUserResponse(loggedInUser);
             response.put("status", "success");
@@ -183,7 +184,7 @@ public class UserController {
                 return new ResponseEntity<>(response, HttpStatus.UNAUTHORIZED);
             }
 
-            Optional<User> userInDb = userService.getByIdentifier(authentication.getName().trim());
+            Optional<User> userInDb = resolveAuthenticatedUser(authentication);
             if (userInDb.isEmpty()) {
                 response.put("status", "error");
                 response.put("message", "User not found");
@@ -220,15 +221,16 @@ public class UserController {
                 return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
             }
 
-            // Prefer the authenticated principal from the JWT over a caller-supplied identifier
-            String authenticatedSubject = authentication != null ? authentication.getName() : null;
-            String fallbackIdentifier = user.getEmail() != null && !user.getEmail().trim().isEmpty()
-                    ? user.getEmail().trim()
-                    : (user.getPhone() != null ? user.getPhone().trim() : null);
-            String identifier = authenticatedSubject != null
-                    ? authenticatedSubject.trim()
-                    : fallbackIdentifier;
-            Optional<User> userInDb = userService.getByIdentifier(identifier);
+            // Prefer the authenticated immutable user ID from the JWT over a caller-supplied identifier
+            Optional<User> userInDb;
+            if (authentication != null) {
+                userInDb = resolveAuthenticatedUser(authentication);
+            } else {
+                String fallbackIdentifier = user.getEmail() != null && !user.getEmail().trim().isEmpty()
+                        ? user.getEmail().trim()
+                        : (user.getPhone() != null ? user.getPhone().trim() : null);
+                userInDb = userService.getByIdentifier(fallbackIdentifier);
+            }
 
             if (userInDb.isEmpty()) {
                 response.put("status", "error");
@@ -257,6 +259,23 @@ public class UserController {
             response.put("status", "error");
             response.put("message", "Password update failed");
             return new ResponseEntity<>(response, HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    private Optional<User> resolveAuthenticatedUser(Authentication authentication) {
+        if (authentication == null) {
+            return Optional.empty();
+        }
+        if (authentication.getPrincipal() instanceof CustomUserDetailsService.CustomUserDetails customUserDetails) {
+            return userService.getById(customUserDetails.getUserId());
+        }
+        if (authentication.getName() == null || authentication.getName().trim().isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            return userService.getById(Long.valueOf(authentication.getName().trim()));
+        } catch (NumberFormatException ex) {
+            return Optional.empty();
         }
     }
 

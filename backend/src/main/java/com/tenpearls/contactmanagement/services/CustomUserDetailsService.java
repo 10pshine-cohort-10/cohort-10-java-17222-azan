@@ -20,22 +20,38 @@ public class CustomUserDetailsService implements UserDetailsService {
     }
 
     @Override
-    public UserDetails loadUserByUsername(String identifier) throws UsernameNotFoundException {
-        User user = userRepository.findByEmail(identifier)
-                .or(() -> userRepository.findByPhone(identifier))
+    public UserDetails loadUserByUsername(String subject) throws UsernameNotFoundException {
+        Long userId = parseUserId(subject);
+        User user = userRepository.findById(userId)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found"));
 
         int tokenVersion = user.getTokenVersion() != null ? user.getTokenVersion() : 0;
-        String username = user.getEmail() != null ? user.getEmail() : user.getPhone();
-        return new CustomUserDetails(username, user.getPassword(), tokenVersion);
+        return new CustomUserDetails(user.getId(), user.getPassword(), tokenVersion);
+    }
+
+    private Long parseUserId(String subject) {
+        if (subject == null || subject.trim().isEmpty()) {
+            throw new UsernameNotFoundException("User not found");
+        }
+        try {
+            return Long.valueOf(subject.trim());
+        } catch (NumberFormatException ex) {
+            throw new UsernameNotFoundException("User not found");
+        }
     }
 
     public static class CustomUserDetails extends org.springframework.security.core.userdetails.User {
+        private final Long userId;
         private final int tokenVersion;
 
-        public CustomUserDetails(String username, String password, int tokenVersion) {
-            super(username, password, List.of(new SimpleGrantedAuthority("ROLE_USER")));
+        public CustomUserDetails(Long userId, String password, int tokenVersion) {
+            super(String.valueOf(userId), password, List.of(new SimpleGrantedAuthority("ROLE_USER")));
+            this.userId = userId;
             this.tokenVersion = tokenVersion;
+        }
+
+        public Long getUserId() {
+            return userId;
         }
 
         public int getTokenVersion() {

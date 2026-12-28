@@ -24,6 +24,13 @@ public class UserService {
         return userRepository.save(user);
     }
 
+    public Optional<User> getById(Long id) {
+        if (id == null) {
+            return Optional.empty();
+        }
+        return userRepository.findById(id);
+    }
+
     public Optional<User> getByEmail(String email) {
         return userRepository.findByEmail(email);
     }
