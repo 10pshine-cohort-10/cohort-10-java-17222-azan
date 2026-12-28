@@ -13,27 +13,59 @@ import java.util.List;
 @Service
 public class CustomUserDetailsService implements UserDetailsService {
 
+    public static final String SUBJECT_PREFIX = "uid:";
+
     private final UserRepository userRepository;
 
     public CustomUserDetailsService(UserRepository userRepository) {
         this.userRepository = userRepository;
     }
 
+    public static String formatSubject(Long userId) {
+        return SUBJECT_PREFIX + userId;
+    }
+
     @Override
-    public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
-        User user = userRepository.findByEmail(email)
+    public UserDetails loadUserByUsername(String subject) throws UsernameNotFoundException {
+        Long userId = parseUserId(subject);
+        User user = userRepository.findById(userId)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found"));
 
         int tokenVersion = user.getTokenVersion() != null ? user.getTokenVersion() : 0;
-        return new CustomUserDetails(user.getEmail(), user.getPassword(), tokenVersion);
+        return new CustomUserDetails(user.getId(), user.getPassword(), tokenVersion);
+    }
+
+    private Long parseUserId(String subject) {
+        if (subject == null) {
+            throw new UsernameNotFoundException("User not found");
+        }
+        String trimmed = subject.trim();
+        if (!trimmed.startsWith(SUBJECT_PREFIX)) {
+            throw new UsernameNotFoundException("User not found");
+        }
+        String idPart = trimmed.substring(SUBJECT_PREFIX.length());
+        if (idPart.isEmpty()) {
+            throw new UsernameNotFoundException("User not found");
+        }
+        try {
+            return Long.valueOf(idPart);
+        } catch (NumberFormatException ex) {
+            throw new UsernameNotFoundException("User not found");
+        }
     }
 
     public static class CustomUserDetails extends org.springframework.security.core.userdetails.User {
+        private final Long userId;
         private final int tokenVersion;
 
-        public CustomUserDetails(String username, String password, int tokenVersion) {
-            super(username, password, List.of(new SimpleGrantedAuthority("ROLE_USER")));
+        public CustomUserDetails(Long userId, String password, int tokenVersion) {
+            super(formatSubject(userId), password, List.of(new SimpleGrantedAuthority("ROLE_USER")));
+            this.userId = userId;
             this.tokenVersion = tokenVersion;
+        }
+
+        public Long getUserId() {
+            return userId;
         }
 
         public int getTokenVersion() {

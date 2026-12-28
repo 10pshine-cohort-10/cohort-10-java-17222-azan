@@ -24,8 +24,28 @@ public class UserService {
         return userRepository.save(user);
     }
 
+    public Optional<User> getById(Long id) {
+        if (id == null) {
+            return Optional.empty();
+        }
+        return userRepository.findById(id);
+    }
+
     public Optional<User> getByEmail(String email) {
         return userRepository.findByEmail(email);
+    }
+
+    public Optional<User> getByPhone(String phone) {
+        return userRepository.findByPhone(phone);
+    }
+
+    public Optional<User> getByIdentifier(String identifier) {
+        if (identifier == null || identifier.trim().isEmpty()) {
+            return Optional.empty();
+        }
+        String trimmed = identifier.trim();
+        return userRepository.findByEmail(trimmed)
+                .or(() -> userRepository.findByPhone(trimmed));
     }
 
     public boolean verifyPassword(String rawPassword, String storedPasswordHash) {

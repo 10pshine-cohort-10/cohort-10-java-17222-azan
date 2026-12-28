@@ -7,6 +7,8 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(
@@ -26,14 +28,40 @@ public class Contact {
         @Column(nullable = false, length = 100)
         private String name;
 
+        @Column(length = 50)
+        private String firstName;
+
+        @Column(length = 50)
+        private String lastName;
+
+        @Column(length = 100)
+        private String title;
+
         @Column(length = 100)
         private String email;
 
         @Column(length = 20)
         private String phone;
 
+        @ElementCollection(fetch = FetchType.EAGER)
+        @CollectionTable(name = "contact_emails", joinColumns = @JoinColumn(name = "contact_id"))
+        @OrderColumn(name = "email_order")
+        @Builder.Default
+        private List<ContactEmail> emails = new ArrayList<>();
+
+        @ElementCollection(fetch = FetchType.EAGER)
+        @CollectionTable(name = "contact_phones", joinColumns = @JoinColumn(name = "contact_id"))
+        @OrderColumn(name = "phone_order")
+        @Builder.Default
+        private List<ContactPhone> phones = new ArrayList<>();
+
         @Column(length = 255)
         private String address;
+
+        @Version
+        @Column(nullable = false, columnDefinition = "bigint default 0")
+        @Builder.Default
+        private Long version = 0L;
 
         @CreationTimestamp
         @Column(updatable = false)

@@ -53,9 +53,9 @@ public class JwtFilter extends OncePerRequestFilter {
         }
 
         try {
-            String email = jwtUtil.extractEmail(token);
-            if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-                UserDetails userDetails = userDetailsService.loadUserByUsername(email);
+            String subject = jwtUtil.extractUsername(token);
+            if (subject != null && SecurityContextHolder.getContext().getAuthentication() == null) {
+                UserDetails userDetails = userDetailsService.loadUserByUsername(subject);
                 boolean tokenValid = userDetails instanceof CustomUserDetailsService.CustomUserDetails customUserDetails
                         && jwtUtil.validateToken(token, userDetails, customUserDetails.getTokenVersion());
                 if (tokenValid) {

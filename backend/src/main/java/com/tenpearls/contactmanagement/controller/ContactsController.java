@@ -1,12 +1,16 @@
 package com.tenpearls.contactmanagement.controller;
 
 import com.tenpearls.contactmanagement.model.Contact;
+import com.tenpearls.contactmanagement.model.ContactEmail;
+import com.tenpearls.contactmanagement.model.ContactPhone;
 import com.tenpearls.contactmanagement.model.User;
 import com.tenpearls.contactmanagement.services.ContactService;
+import com.tenpearls.contactmanagement.services.CustomUserDetailsService;
 import com.tenpearls.contactmanagement.services.UserService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -14,7 +18,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -25,6 +31,8 @@ import java.util.Optional;
 public class ContactsController {
 
     private static final int MAX_PAGE_SIZE = 100;
+    private static final int MAX_EMAILS_PER_CONTACT = 10;
+    private static final int MAX_PHONES_PER_CONTACT = 10;
 
     private final ContactService contactService;
     private final UserService userService;
@@ -53,49 +61,14 @@ public class ContactsController {
 
             contact.setId(null);
 
-            if (contact.getName() == null || contact.getName().trim().isEmpty() ||
-                    contact.getPhone() == null || contact.getPhone().trim().isEmpty()
-            ) {
+            String validationError = validateAndNormalizeContact(contact, true, true);
+            if (validationError != null) {
                 response.put("status", "error");
-                response.put("message", "Name and phone number are required");
+                response.put("message", validationError);
                 return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
             }
 
-            // Trim values so length checks match persisted values
-            contact.setName(contact.getName().trim());
-            contact.setPhone(contact.getPhone().trim());
-            if (contact.getEmail() != null) {
-                contact.setEmail(contact.getEmail().trim());
-            }
-            if (contact.getAddress() != null) {
-                contact.setAddress(contact.getAddress().trim());
-            }
-
-            if (contact.getName().length() > 100) {
-                response.put("status", "error");
-                response.put("message", "Name must not exceed 100 characters");
-                return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
-            }
-
-            if (contact.getPhone().length() > 20) {
-                response.put("status", "error");
-                response.put("message", "Phone must not exceed 20 characters");
-                return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
-            }
-
-            if (contact.getEmail() != null && contact.getEmail().length() > 100) {
-                response.put("status", "error");
-                response.put("message", "Email must not exceed 100 characters");
-                return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
-            }
-
-            if (contact.getAddress() != null && contact.getAddress().length() > 255) {
-                response.put("status", "error");
-                response.put("message", "Address must not exceed 255 characters");
-                return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
-            }
-
-            Optional<User> owner = userService.getByEmail(authentication.getName().trim());
+            Optional<User> owner = resolveAuthenticatedUser(authentication);
             if (owner.isEmpty()) {
                 response.put("status", "error");
                 response.put("message", "User not found");
@@ -139,7 +112,7 @@ public class ContactsController {
     @PutMapping("/update/{id}")
     public ResponseEntity<Map<String, Object>> updateContactApi(
             @PathVariable Long id,
-            @RequestBody Contact updatedContact,
+            @RequestBody Map<String, Object> payload,
             Authentication authentication) {
         Map<String, Object> response = new HashMap<>();
         try {
@@ -149,48 +122,13 @@ public class ContactsController {
                 return new ResponseEntity<>(response, HttpStatus.UNAUTHORIZED);
             }
 
-            if (updatedContact.getName() == null || updatedContact.getName().trim().isEmpty() ||
-                    updatedContact.getPhone() == null || updatedContact.getPhone().trim().isEmpty()
-            ) {
+            if (payload == null) {
                 response.put("status", "error");
-                response.put("message", "Name and phone number are required");
+                response.put("message", "Invalid request body");
                 return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
             }
 
-            updatedContact.setName(updatedContact.getName().trim());
-            updatedContact.setPhone(updatedContact.getPhone().trim());
-            if (updatedContact.getEmail() != null) {
-                updatedContact.setEmail(updatedContact.getEmail().trim());
-            }
-            if (updatedContact.getAddress() != null) {
-                updatedContact.setAddress(updatedContact.getAddress().trim());
-            }
-
-            if (updatedContact.getName().length() > 100) {
-                response.put("status", "error");
-                response.put("message", "Name must not exceed 100 characters");
-                return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
-            }
-
-            if (updatedContact.getPhone().length() > 20) {
-                response.put("status", "error");
-                response.put("message", "Phone must not exceed 20 characters");
-                return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
-            }
-
-            if (updatedContact.getEmail() != null && updatedContact.getEmail().length() > 100) {
-                response.put("status", "error");
-                response.put("message", "Email must not exceed 100 characters");
-                return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
-            }
-
-            if (updatedContact.getAddress() != null && updatedContact.getAddress().length() > 255) {
-                response.put("status", "error");
-                response.put("message", "Address must not exceed 255 characters");
-                return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
-            }
-
-            Optional<User> owner = userService.getByEmail(authentication.getName().trim());
+            Optional<User> owner = resolveAuthenticatedUser(authentication);
             if (owner.isEmpty()) {
                 response.put("status", "error");
                 response.put("message", "User not found");
@@ -206,18 +144,157 @@ public class ContactsController {
 
             Contact existing = existingOpt.get();
 
+            if (payload.containsKey("version") && payload.get("version") != null) {
+                Object versionVal = payload.get("version");
+                long expectedVersion;
+                if (versionVal instanceof Integer || versionVal instanceof Long || versionVal instanceof Short || versionVal instanceof Byte) {
+                    expectedVersion = ((Number) versionVal).longValue();
+                } else {
+                    response.put("status", "error");
+                    response.put("message", "Invalid contact version");
+                    return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
+                }
+                long currentVersion = existing.getVersion() != null ? existing.getVersion() : 0L;
+                if (expectedVersion != currentVersion) {
+                    response.put("status", "error");
+                    response.put("message", "Contact was modified by another session. Please reload and try again.");
+                    return new ResponseEntity<>(response, HttpStatus.CONFLICT);
+                }
+            }
+
+            boolean hasName = payload.containsKey("name");
+            boolean hasFirstName = payload.containsKey("firstName");
+            boolean hasLastName = payload.containsKey("lastName");
+            boolean hasTitle = payload.containsKey("title");
+            boolean hasEmail = payload.containsKey("email");
+            boolean hasPhone = payload.containsKey("phone");
+            boolean hasEmails = payload.containsKey("emails");
+            boolean hasPhones = payload.containsKey("phones");
+            boolean hasAddress = payload.containsKey("address");
+
+            Contact candidate = new Contact();
+            if (hasFirstName || hasLastName) {
+                candidate.setFirstName(hasFirstName ? textOrNull(payload, "firstName") : existing.getFirstName());
+                candidate.setLastName(hasLastName ? textOrNull(payload, "lastName") : existing.getLastName());
+                candidate.setName(hasName ? textOrNull(payload, "name") : existing.getName());
+            } else if (hasName) {
+                String incomingName = textOrNull(payload, "name");
+                candidate.setName(incomingName);
+                String existingName = trimToNull(existing.getName());
+                if (incomingName != null && incomingName.equals(existingName)) {
+                    candidate.setFirstName(existing.getFirstName());
+                    candidate.setLastName(existing.getLastName());
+                } else {
+                    candidate.setFirstName(null);
+                    candidate.setLastName(null);
+                }
+            } else {
+                candidate.setName(existing.getName());
+                candidate.setFirstName(existing.getFirstName());
+                candidate.setLastName(existing.getLastName());
+            }
+
+            candidate.setTitle(hasTitle ? textOrNull(payload, "title") : existing.getTitle());
+            candidate.setAddress(hasAddress ? textOrNull(payload, "address") : null);
+
+            if (hasEmails) {
+                String emailsParseError = parseEmailsNode(payload.get("emails"), candidate);
+                if (emailsParseError != null) {
+                    response.put("status", "error");
+                    response.put("message", emailsParseError);
+                    return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
+                }
+                candidate.setEmail(hasEmail ? textOrNull(payload, "email") : null);
+            } else {
+                List<ContactEmail> mergedEmails = new ArrayList<>();
+                if (existing.getEmails() != null) {
+                    for (ContactEmail entry : existing.getEmails()) {
+                        if (entry != null) {
+                            mergedEmails.add(new ContactEmail(entry.getLabel(), entry.getEmail()));
+                        }
+                    }
+                }
+                String existingEmail = trimToNull(existing.getEmail());
+                String incomingEmail = hasEmail ? textOrNull(payload, "email") : null;
+                if (!java.util.Objects.equals(incomingEmail, existingEmail)) {
+                    if (incomingEmail == null) {
+                        if (mergedEmails.size() <= 1) {
+                            mergedEmails.clear();
+                        } else {
+                            mergedEmails.remove(0);
+                        }
+                    } else if (mergedEmails.isEmpty()) {
+                        mergedEmails.add(new ContactEmail("Personal", incomingEmail));
+                    } else {
+                        String primaryLabel = mergedEmails.get(0).getLabel();
+                        mergedEmails.set(0, new ContactEmail(primaryLabel, incomingEmail));
+                    }
+                }
+                candidate.setEmail(incomingEmail);
+                candidate.setEmails(mergedEmails);
+            }
+
+            if (hasPhones) {
+                String phonesParseError = parsePhonesNode(payload.get("phones"), candidate);
+                if (phonesParseError != null) {
+                    response.put("status", "error");
+                    response.put("message", phonesParseError);
+                    return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
+                }
+                candidate.setPhone(hasPhone ? textOrNull(payload, "phone") : null);
+            } else {
+                List<ContactPhone> mergedPhones = new ArrayList<>();
+                if (existing.getPhones() != null) {
+                    for (ContactPhone entry : existing.getPhones()) {
+                        if (entry != null) {
+                            mergedPhones.add(new ContactPhone(entry.getLabel(), entry.getPhone()));
+                        }
+                    }
+                }
+                String existingPhone = trimToNull(existing.getPhone());
+                String incomingPhone = hasPhone ? textOrNull(payload, "phone") : existingPhone;
+                if (hasPhone && !java.util.Objects.equals(incomingPhone, existingPhone)) {
+                    if (incomingPhone == null) {
+                        if (mergedPhones.size() <= 1) {
+                            mergedPhones.clear();
+                        } else {
+                            mergedPhones.remove(0);
+                        }
+                    } else if (mergedPhones.isEmpty()) {
+                        mergedPhones.add(new ContactPhone("Personal", incomingPhone));
+                    } else {
+                        String primaryLabel = mergedPhones.get(0).getLabel();
+                        mergedPhones.set(0, new ContactPhone(primaryLabel, incomingPhone));
+                    }
+                }
+                candidate.setPhone(incomingPhone);
+                candidate.setPhones(mergedPhones);
+            }
+
+            String validationError = validateAndNormalizeContact(candidate, !hasEmails, !hasPhones);
+            if (validationError != null) {
+                response.put("status", "error");
+                response.put("message", validationError);
+                return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
+            }
+
             // Check if phone number already belongs to another contact of this user
-            Optional<Contact> duplicate = contactService.findByUserIdAndPhone(owner.get().getId(), updatedContact.getPhone());
+            Optional<Contact> duplicate = contactService.findByUserIdAndPhone(owner.get().getId(), candidate.getPhone());
             if (duplicate.isPresent() && !duplicate.get().getId().equals(existing.getId())) {
                 response.put("status", "error");
                 response.put("message", "Phone number is already saved");
                 return new ResponseEntity<>(response, HttpStatus.CONFLICT);
             }
 
-            existing.setName(updatedContact.getName());
-            existing.setPhone(updatedContact.getPhone());
-            existing.setEmail(updatedContact.getEmail());
-            existing.setAddress(updatedContact.getAddress());
+            existing.setName(candidate.getName());
+            existing.setFirstName(candidate.getFirstName());
+            existing.setLastName(candidate.getLastName());
+            existing.setTitle(candidate.getTitle());
+            existing.setPhone(candidate.getPhone());
+            existing.setEmail(candidate.getEmail());
+            existing.setEmails(new ArrayList<>(candidate.getEmails()));
+            existing.setPhones(new ArrayList<>(candidate.getPhones()));
+            existing.setAddress(candidate.getAddress());
 
             Contact savedContact = contactService.updateContact(existing);
             response.put("status", "success");
@@ -225,6 +302,10 @@ public class ContactsController {
             response.put("contact", savedContact);
             return new ResponseEntity<>(response, HttpStatus.OK);
 
+        } catch (ObjectOptimisticLockingFailureException e) {
+            response.put("status", "error");
+            response.put("message", "Contact was modified by another session. Please reload and try again.");
+            return new ResponseEntity<>(response, HttpStatus.CONFLICT);
         } catch (DataIntegrityViolationException e) {
             response.put("status", "error");
             response.put("message", "Phone number is already saved");
@@ -248,7 +329,7 @@ public class ContactsController {
                 return new ResponseEntity<>(response, HttpStatus.UNAUTHORIZED);
             }
 
-            Optional<User> owner = userService.getByEmail(authentication.getName().trim());
+            Optional<User> owner = resolveAuthenticatedUser(authentication);
             if (owner.isEmpty()) {
                 response.put("status", "error");
                 response.put("message", "User not found");
@@ -296,7 +377,7 @@ public class ContactsController {
                 return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
             }
 
-            Optional<User> owner = userService.getByEmail(authentication.getName().trim());
+            Optional<User> owner = resolveAuthenticatedUser(authentication);
             if (owner.isEmpty()) {
                 response.put("status", "error");
                 response.put("message", "User not found");
@@ -332,7 +413,7 @@ public class ContactsController {
                 return new ResponseEntity<>(response, HttpStatus.UNAUTHORIZED);
             }
 
-            Optional<User> owner = userService.getByEmail(authentication.getName().trim());
+            Optional<User> owner = resolveAuthenticatedUser(authentication);
             if (owner.isEmpty()) {
                 response.put("status", "error");
                 response.put("message", "User not found");
@@ -353,8 +434,190 @@ public class ContactsController {
         }
     }
 
+    private String validateAndNormalizeContact(Contact contact, boolean fallbackEmailList, boolean fallbackPhoneList) {
+        String firstName = trimToNull(contact.getFirstName());
+        String lastName = trimToNull(contact.getLastName());
+        String title = trimToNull(contact.getTitle());
+        String name = trimToNull(contact.getName());
+        String email = trimToNull(contact.getEmail());
+        String phone = trimToNull(contact.getPhone());
+        String address = trimToNull(contact.getAddress());
 
-    
+        boolean explicitStructuredName = firstName != null || lastName != null;
+        if (explicitStructuredName) {
+            name = ((firstName != null ? firstName : "") + " " + (lastName != null ? lastName : "")).trim();
+        } else if (name != null) {
+            int spaceIndex = name.indexOf(' ');
+            String inferredFirst = spaceIndex > 0 ? name.substring(0, spaceIndex).trim() : name;
+            String inferredLast = spaceIndex > 0 ? trimToNull(name.substring(spaceIndex + 1)) : null;
+            if (inferredFirst.length() <= 50 && (inferredLast == null || inferredLast.length() <= 50)) {
+                firstName = inferredFirst;
+                lastName = inferredLast;
+            } else {
+                firstName = null;
+                lastName = null;
+            }
+        }
+
+        List<ContactEmail> cleanEmails = new ArrayList<>();
+        if (contact.getEmails() != null) {
+            if (contact.getEmails().size() > MAX_EMAILS_PER_CONTACT) {
+                return "At most " + MAX_EMAILS_PER_CONTACT + " email addresses are allowed per contact";
+            }
+            for (ContactEmail entry : contact.getEmails()) {
+                if (entry == null) continue;
+                String value = trimToNull(entry.getEmail());
+                if (value == null) continue;
+                String label = trimToNull(entry.getLabel());
+                if (label == null) label = "Personal";
+                if (label.length() > 30) return "Email label must not exceed 30 characters";
+                if (value.length() > 100) return "Email must not exceed 100 characters";
+                cleanEmails.add(new ContactEmail(label, value));
+            }
+        }
+        if (cleanEmails.isEmpty() && fallbackEmailList && email != null) {
+            cleanEmails.add(new ContactEmail("Personal", email));
+        }
+        if (!cleanEmails.isEmpty()) {
+            email = cleanEmails.get(0).getEmail();
+        } else if (!fallbackEmailList) {
+            email = null;
+        }
+
+        List<ContactPhone> cleanPhones = new ArrayList<>();
+        if (contact.getPhones() != null) {
+            if (contact.getPhones().size() > MAX_PHONES_PER_CONTACT) {
+                return "At most " + MAX_PHONES_PER_CONTACT + " phone numbers are allowed per contact";
+            }
+            for (ContactPhone entry : contact.getPhones()) {
+                if (entry == null) continue;
+                String value = trimToNull(entry.getPhone());
+                if (value == null) continue;
+                String label = trimToNull(entry.getLabel());
+                if (label == null) label = "Personal";
+                if (label.length() > 30) return "Phone label must not exceed 30 characters";
+                if (value.length() > 20) return "Phone must not exceed 20 characters";
+                cleanPhones.add(new ContactPhone(label, value));
+            }
+        }
+        if (cleanPhones.isEmpty() && fallbackPhoneList && phone != null) {
+            cleanPhones.add(new ContactPhone("Personal", phone));
+        }
+        if (!cleanPhones.isEmpty()) {
+            phone = cleanPhones.get(0).getPhone();
+        } else if (!fallbackPhoneList) {
+            phone = null;
+        }
+
+        if (name == null || phone == null) {
+            return "Name and phone number are required";
+        }
+        if (explicitStructuredName && firstName != null && firstName.length() > 50) {
+            return "First name must not exceed 50 characters";
+        }
+        if (explicitStructuredName && lastName != null && lastName.length() > 50) {
+            return "Last name must not exceed 50 characters";
+        }
+        if (title != null && title.length() > 100) {
+            return "Title must not exceed 100 characters";
+        }
+        if (name.length() > 100) {
+            return "Name must not exceed 100 characters";
+        }
+        if (phone.length() > 20) {
+            return "Phone must not exceed 20 characters";
+        }
+        if (email != null && email.length() > 100) {
+            return "Email must not exceed 100 characters";
+        }
+        if (address != null && address.length() > 255) {
+            return "Address must not exceed 255 characters";
+        }
+
+        contact.setName(name);
+        contact.setFirstName(firstName);
+        contact.setLastName(lastName);
+        contact.setTitle(title);
+        contact.setEmail(email);
+        contact.setPhone(phone);
+        contact.setEmails(cleanEmails);
+        contact.setPhones(cleanPhones);
+        contact.setAddress(address);
+        return null;
+    }
+
+    private Optional<User> resolveAuthenticatedUser(Authentication authentication) {
+        if (authentication == null) {
+            return Optional.empty();
+        }
+        if (authentication.getPrincipal() instanceof CustomUserDetailsService.CustomUserDetails customUserDetails) {
+            return userService.getById(customUserDetails.getUserId());
+        }
+        if (authentication.getName() == null || authentication.getName().trim().isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            return userService.getById(Long.valueOf(authentication.getName().trim()));
+        } catch (NumberFormatException ex) {
+            return Optional.empty();
+        }
+    }
+
+    private String parseEmailsNode(Object emailsValue, Contact target) {
+        List<ContactEmail> parsed = new ArrayList<>();
+        if (emailsValue != null) {
+            if (!(emailsValue instanceof List<?> list)) {
+                return "Emails must be a list";
+            }
+            if (list.size() > MAX_EMAILS_PER_CONTACT) {
+                return "At most " + MAX_EMAILS_PER_CONTACT + " email addresses are allowed per contact";
+            }
+            for (Object item : list) {
+                if (item == null) continue;
+                if (!(item instanceof Map<?, ?> itemMap)) {
+                    return "Each email entry must be an object";
+                }
+                parsed.add(new ContactEmail(textOrNull(itemMap, "label"), textOrNull(itemMap, "email")));
+            }
+        }
+        target.setEmails(parsed);
+        return null;
+    }
+
+    private String parsePhonesNode(Object phonesValue, Contact target) {
+        List<ContactPhone> parsed = new ArrayList<>();
+        if (phonesValue != null) {
+            if (!(phonesValue instanceof List<?> list)) {
+                return "Phones must be a list";
+            }
+            if (list.size() > MAX_PHONES_PER_CONTACT) {
+                return "At most " + MAX_PHONES_PER_CONTACT + " phone numbers are allowed per contact";
+            }
+            for (Object item : list) {
+                if (item == null) continue;
+                if (!(item instanceof Map<?, ?> itemMap)) {
+                    return "Each phone entry must be an object";
+                }
+                parsed.add(new ContactPhone(textOrNull(itemMap, "label"), textOrNull(itemMap, "phone")));
+            }
+        }
+        target.setPhones(parsed);
+        return null;
+    }
+
+    private String textOrNull(Map<?, ?> map, String fieldName) {
+        Object value = map.get(fieldName);
+        if (value == null) {
+            return null;
+        }
+        return trimToNull(String.valueOf(value));
+    }
+
+    private String trimToNull(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
 
 }
 
