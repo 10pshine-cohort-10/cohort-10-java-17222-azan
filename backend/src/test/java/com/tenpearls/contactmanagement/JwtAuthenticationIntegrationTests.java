@@ -8,17 +8,23 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
+import java.nio.charset.StandardCharsets;
+
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -425,5 +431,144 @@ class JwtAuthenticationIntegrationTests {
                 .andExpect(jsonPath("$.contact.address").doesNotExist())
                 .andExpect(jsonPath("$.contact.title").value("Engineer"))
                 .andExpect(jsonPath("$.contact.phones.length()").value(2));
+    }
+
+    @Test
+    void globalExceptionHandlerHandlesBadJsonAndMethodNotAllowed() throws Exception {
+        mockMvc.perform(post("/user/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{invalid-json"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value("error"))
+                .andExpect(jsonPath("$.message").value("Invalid request payload"))
+                .andExpect(jsonPath("$.timestamp").isString());
+
+        mockMvc.perform(post("/user/health"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.status").value("error"))
+                .andExpect(jsonPath("$.message").value("Request method not supported"));
+    }
+
+    @Test
+    void csvExportImportAndEnrichedPaginationWorkEndToEnd() throws Exception {
+        mockMvc.perform(post("/user/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"CSV User","email":"csv@example.com","password":"password123"}
+                                """))
+                .andExpect(status().isCreated());
+
+        MvcResult loginResult = mockMvc.perform(post("/user/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"csv@example.com","password":"password123"}
+                                """))
+                .andExpect(status().isOk())
+                .andReturn();
+        String token = JsonPath.read(loginResult.getResponse().getContentAsString(), "$.token");
+
+        // Create two contacts including comma/quote, labeled multi-values, and formula-like title
+        mockMvc.perform(post("/api/contact/create")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "firstName":"Alice",
+                                  "lastName":"Smith",
+                                  "title":"=SUM(1,2)",
+                                  "emails":[
+                                    {"label":"Work","email":"alice@work.com"},
+                                    {"label":"Personal","email":"alice@home.com"}
+                                  ],
+                                  "phones":[
+                                    {"label":"Mobile","phone":"+923001112222"},
+                                    {"label":"Home","phone":"0213334444"}
+                                  ],
+                                  "address":"12, Main \\"North\\" Street"
+                                }
+                                """))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/contact/create")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Bob Jones","phone":"03005556666"}
+                                """))
+                .andExpect(status().isCreated());
+
+        // Verify enriched pagination metadata on page 0 and page 1
+        mockMvc.perform(get("/api/contact/getAll?page=0&size=1")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.numberOfElements").value(1))
+                .andExpect(jsonPath("$.first").value(true))
+                .andExpect(jsonPath("$.last").value(false))
+                .andExpect(jsonPath("$.hasNext").value(true))
+                .andExpect(jsonPath("$.hasPrevious").value(false))
+                .andExpect(jsonPath("$.empty").value(false))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.totalPages").value(2));
+
+        mockMvc.perform(get("/api/contact/getAll?page=1&size=1")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.first").value(false))
+                .andExpect(jsonPath("$.last").value(true))
+                .andExpect(jsonPath("$.hasNext").value(false))
+                .andExpect(jsonPath("$.hasPrevious").value(true));
+
+        // Export CSV and verify headers + formula neutralization + preserved phone prefix
+        MvcResult exportResult = mockMvc.perform(get("/api/contact/export")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", org.hamcrest.Matchers.containsString("text/csv")))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("contacts.csv")))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andReturn();
+
+        String exportedCsv = exportResult.getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertTrue(exportedCsv.contains("'=SUM(1,2)"));
+        assertTrue(exportedCsv.contains("+923001112222"));
+        assertTrue(exportedCsv.contains("Work:alice@work.com;Personal:alice@home.com"));
+        assertTrue(exportedCsv.contains("\"12, Main \"\"North\"\" Street\""));
+
+        // Import CSV: 1 valid new contact, 1 duplicate existing phone, 1 missing phone error
+        String importCsv = """
+                firstName,lastName,title,email,phone,address
+                Charlie,Brown,Designer,charlie@example.com,03007778888,"Apt 4, Road 2"
+                Alice,Dup,QA,alice@dup.com,+923001112222,Somewhere
+                NoPhone,User,Dev,nophone@example.com,,Nowhere
+                """;
+        MockMultipartFile csvFile = new MockMultipartFile(
+                "file", "contacts.csv", "text/csv", importCsv.getBytes(StandardCharsets.UTF_8));
+
+        mockMvc.perform(multipart("/api/contact/import")
+                        .file(csvFile)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("success"))
+                .andExpect(jsonPath("$.importedCount").value(1))
+                .andExpect(jsonPath("$.skippedCount").value(2))
+                .andExpect(jsonPath("$.errors.length()").value(2));
+
+        // Reject missing required header cleanly via GlobalExceptionHandler
+        MockMultipartFile badHeaderFile = new MockMultipartFile(
+                "file", "bad.csv", "text/csv", "foo,bar\n1,2\n".getBytes(StandardCharsets.UTF_8));
+        mockMvc.perform(multipart("/api/contact/import")
+                        .file(badHeaderFile)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value("error"))
+                .andExpect(jsonPath("$.timestamp").isString());
+
+        // Reject empty file
+        MockMultipartFile emptyFile = new MockMultipartFile(
+                "file", "empty.csv", "text/csv", new byte[0]);
+        mockMvc.perform(multipart("/api/contact/import")
+                        .file(emptyFile)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value("error"));
     }
 }

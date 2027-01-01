@@ -48,6 +48,20 @@ public class ContactService {
                 .map(this::reconcileWithScalars);
     }
 
+    public List<Contact> getAllContactsByUserId(Long userId) {
+        return contactsRepository.findAllByUserIdOrderByIdAsc(userId).stream()
+                .map(this::reconcileWithScalars)
+                .toList();
+    }
+
+    public List<String> getAllPhonesByUserId(Long userId) {
+        return contactsRepository.findAllPhonesByUserId(userId);
+    }
+
+    public List<Contact> createContacts(List<Contact> contacts) {
+        return contactsRepository.saveAll(contacts);
+    }
+
     public long countByUserId(Long userId) {
         return contactsRepository.countByUserId(userId);
     }

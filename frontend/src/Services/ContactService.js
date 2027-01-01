@@ -47,3 +47,26 @@ export const deleteAllContacts = async () => {
 
     return response.data;
 };
+
+// Export contacts as CSV blob
+export const exportContactsCsv = async () => {
+    const response = await api.get("/api/contact/export", {
+        responseType: "blob",
+    });
+
+    return response.data;
+};
+
+// Import contacts from CSV file
+export const importContactsCsv = async (file) => {
+    const formData = new FormData();
+    formData.append("file", file);
+
+    const response = await api.post("/api/contact/import", formData, {
+        headers: {
+            "Content-Type": "multipart/form-data",
+        },
+    });
+
+    return response.data;
+};
